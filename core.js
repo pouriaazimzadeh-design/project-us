@@ -6,7 +6,7 @@
  const money=x=>(typeof x==='number'||typeof x==='string')&&Number.isFinite(Number(x))&&Number(x)>=0&&Number(x)<=100000000;
  function iso(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T12:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===s;}
  function check(ok){if(!ok)throw new Error('Ungültige Daten. Vorhandene Daten bleiben unverändert.');}
- function defaults(){return {version:2,tasks:[],dates:[],gifts:[],reflection:{},notes:'',intimacy:{},budgetMin:150,budgetMax:250,taskDate:'',prefs:{city:'Hamburg',cadence:1,intimacyOffset:0},trust:{observation:'',responsibility:'',request:''},memories:[],goals:[],annual:[],chat:[]};}
+ function defaults(){return {version:2,tasks:[],dates:[],gifts:[],reflection:{},notes:'',intimacy:{},budgetMin:150,budgetMax:250,taskDate:'',prefs:{city:'Hamburg',cadence:1,intimacyOffset:0},trust:{observation:'',responsibility:'',request:''},memories:[],goals:[],annual:[],chat:[],actionLog:[],accountability:{promise:'',checkin:'',blocker:'',next:''}};}
  function normalize(input){
   if(input===undefined)return defaults();
   check(record(input));
@@ -29,6 +29,8 @@
   for(const k of ['memories','goals'])if(input[k]!==undefined){check(Array.isArray(input[k])&&input[k].length<=5000);d[k]=input[k].map(x=>{check(record(x)&&text(x.title)&&text(x.note)&&(x.when===''||iso(x.when)));return {title:x.title,note:x.note,when:x.when};});}
   if(input.annual!==undefined){check(Array.isArray(input.annual)&&input.annual.length<=1000);d.annual=input.annual.map(x=>{check(record(x)&&text(x.title)&&/^\d{2}-\d{2}$/.test(x.day)&&iso('2000-'+x.day));return {title:x.title,day:x.day};});}
   if(input.chat!==undefined){check(Array.isArray(input.chat)&&input.chat.length<=1000);d.chat=input.chat.map(x=>{check(record(x)&&text(x.query)&&text(x.city)&&text(x.when)&&money(x.budget));return {query:x.query,city:x.city,when:x.when,budget:x.budget};});}
+  if(input.actionLog!==undefined){check(Array.isArray(input.actionLog)&&input.actionLog.length<=5000);d.actionLog=input.actionLog.map(x=>{check(record(x)&&text(x.id)&&iso(x.date)&&['repair','date','attention','talk','self'].includes(x.kind)&&text(x.title)&&text(x.note)&&typeof x.done==='boolean');return {id:x.id,date:x.date,kind:x.kind,title:x.title,note:x.note,done:x.done};});}
+  if(input.accountability!==undefined){check(record(input.accountability)&&['promise','checkin','blocker','next'].every(k=>text(input.accountability[k]||'')));d.accountability={promise:input.accountability.promise||'',checkin:input.accountability.checkin||'',blocker:input.accountability.blocker||'',next:input.accountability.next||''};}
   return d;
  }
  function dayNumber(now=new Date()){return Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);}
@@ -53,6 +55,8 @@
   const today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   for(let y=now.getFullYear();y<now.getFullYear()+9;y++){const date=y+'-'+day;if(iso(date)&&date>=today)return date;}
  }
+ function todayISO(now=new Date()){return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;}
+ function actionStats(d,now=new Date()){const today=todayISO(now),done=(d.actionLog||[]).filter(x=>x.done).length,open=(d.actionLog||[]).filter(x=>!x.done).length,todayDone=(d.actionLog||[]).filter(x=>x.done&&x.date===today).length;let streak=0;for(let i=0;i<365;i++){const day=new Date(now);day.setDate(day.getDate()-i);const key=todayISO(day);if((d.actionLog||[]).some(x=>x.done&&x.date===key))streak++;else if(i>0)break;}return {done,open,todayDone,streak};}
  function calendar(dates,annual=[],now=new Date()){
   const clean=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n|\r/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
   const fold=s=>{let line='',bytes=0,result='';for(const c of s){const n=new TextEncoder().encode(c).length;if(bytes+n>73){result+=line+'\r\n ';line='';bytes=1;}line+=c;bytes+=n;}return result+line;};
@@ -61,6 +65,6 @@
   entries.forEach((x,i)=>{check(iso(x.when));const end=new Date(x.when+'T12:00:00Z');end.setUTCDate(end.getUTCDate()+1);lines.push('BEGIN:VEVENT',`UID:project-us-${now.getTime()}-${i}@local`,'DTSTAMP:'+now.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),'DTSTART;VALUE=DATE:'+x.when.replace(/-/g,''),'DTEND;VALUE=DATE:'+end.toISOString().slice(0,10).replace(/-/g,''),'SUMMARY:'+clean(x.title),'DESCRIPTION:'+clean(x.note),'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:Date vorbereiten','END:VALARM','END:VEVENT');});
   lines.push('END:VCALENDAR');return lines.map(fold).join('\r\n')+'\r\n';
  }
- const api={normalize,iso,rotation,weeklyIndex,escape,safeURL,mapsSearch,mapsEmbed,plan,nextAnnual,calendar};
+ const api={normalize,iso,rotation,weeklyIndex,escape,safeURL,mapsSearch,mapsEmbed,plan,nextAnnual,calendar,todayISO,actionStats};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;root.USCore=api;
 })(globalThis);

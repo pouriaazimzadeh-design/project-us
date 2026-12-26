@@ -1,4 +1,4 @@
-const CACHE='project-us-v3';
+const CACHE='project-us-v4';
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(['./','./index.html','./manifest.json','./styles.css','./core.js','./vault.js','./content.js','./app.js'])));
 });
